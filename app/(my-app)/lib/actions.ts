@@ -6,11 +6,17 @@ import { Resend } from "resend";
 // create resend constructor to connect with my dev env
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+// Auto-reply configuration
+const AUTO_REPLY_ENABLED = true;
+const START_DATE = new Date("2026-08-10T00:00:00Z"); // Today
+const END_DATE = new Date("2026-08-23T23:59:59Z");   // August 23rd
+const AUTO_REPLY_MESSAGE = `Olá,<br><br>Obrigado por entrar em contacto. De momento não consigo responder pois estou de férias até dia 23 de agosto.<br>Logo que possível entrarei em contacto.<br><br>Cumprimentos,<br>Pedro Martins`;
+
 const ContactFormSchema = z.object({
   firstName: z.string().min(1, { message: "Por favor, insira o seu nome." }),
   email: z
-  .string().min(1, { message: "O email é obrigatório." })
-  .email({ message: "Por favor, insira um email válido." }),
+    .string().min(1, { message: "O email é obrigatório." })
+    .email({ message: "Por favor, insira um email válido." }),
   message: z.string().min(10, { message: "A mensagem deve ter pelo menos 10 caracteres." }),
 });
 
@@ -35,6 +41,7 @@ export async function sendEmail(preState: State, formData: FormData) {
     email: formData.get("email"),
     message: formData.get("message"),
   });
+
   // if a validation error happens return the field property error object
   if (!validateFields.success) {
     return {
@@ -53,6 +60,7 @@ export async function sendEmail(preState: State, formData: FormData) {
   const { firstName, email, message } = validateFields.data;
 
   try {
+    // 1. Send main notification email to you
     await resend.emails.send({
       from: `${firstName} via Pedro A. Martins Website <noreply@pedroamartins.pt>`,
       to: "pedroandre_martins@hotmail.com",
@@ -64,8 +72,21 @@ export async function sendEmail(preState: State, formData: FormData) {
             `,
     });
 
+    // 2. Check date range and send auto-reply to user
+    const now = new Date();
+    const isWithinRange = now >= START_DATE && now <= END_DATE;
+
+    if (AUTO_REPLY_ENABLED && isWithinRange) {
+      await resend.emails.send({
+        from: "Pedro A. Martins <noreply@pedroamartins.pt>",
+        to: email,
+        subject: "Resposta Automática: Ausência temporária",
+        html: `<p style="font-size: 16px; line-height: 1.5;">${AUTO_REPLY_MESSAGE}</p>`,
+      });
+    }
+
     return { success: true, message: "Email enviado com sucesso!" };
   } catch {
     return { success: false, message: "Erro ao enviar o email." };
   }
-};
+}
