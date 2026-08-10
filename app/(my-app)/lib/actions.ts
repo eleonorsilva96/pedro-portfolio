@@ -62,7 +62,7 @@ export async function sendEmail(preState: State, formData: FormData) {
   try {
     // 1. Send main notification email to you
     await resend.emails.send({
-      from: `${firstName} via Pedro A. Martins Website <noreply@pedroamartins.pt>`,
+      from: `${firstName} via Pedro A. Martins Website <contacto@pedroamartins.pt>`,
       to: "pedroandre_martins@hotmail.com",
       replyTo: email,
       subject: `Pedido de Orçamento: ${firstName}`,
@@ -78,9 +78,9 @@ export async function sendEmail(preState: State, formData: FormData) {
 
     if (AUTO_REPLY_ENABLED && isWithinRange) {
       await resend.emails.send({
-        from: "Pedro A. Martins <noreply@pedroamartins.pt>",
+        from: "Pedro A. Martins <contacto@pedroamartins.pt>",
         to: email,
-        subject: "Resposta Automática: Ausência temporária",
+        subject: "Resposta Automática: Período de férias",
         html: `<p style="font-size: 16px; line-height: 1.5;">${AUTO_REPLY_MESSAGE}</p>`,
       });
     }
