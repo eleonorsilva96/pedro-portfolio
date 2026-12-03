@@ -1,6 +1,7 @@
 "use client";
 
 import { sendEmail, State } from "@/app/(my-app)/lib/actions";
+import Turnstile from "./turnstile";
 import clsx from "clsx";
 import { RefObject, useActionState, useContext, useState } from "react";
 import { SiteSettingsContext } from "../context/SiteSettingsContext";
@@ -18,7 +19,16 @@ export default function Form({
     success: undefined,
     inputs: {},
   };
-  const [state, formAction] = useActionState(sendEmail, initialState);
+  const [verified, setVerified] = useState(false);
+  const [widgetVersion, setWidgetVersion] = useState(0);
+  const [state, formAction, pending] = useActionState(async (previous: State, data: FormData) => {
+    try {
+      return await sendEmail(previous, data);
+    } finally {
+      setVerified(false);
+      setWidgetVersion((version) => version + 1);
+    }
+  }, initialState);
   // create a state object to know which error input was touched that will receive property names with a boolean value
   const [touched, setTouched] = useState<{ [key: string]: boolean }>({});
   let globalMessage = null;
@@ -44,8 +54,8 @@ export default function Form({
     ) : null;
 
   // show global message
-  if (state.success) {
-    globalMessage = <p className="text-green-600">{state.message}</p>;
+  if (state.message) {
+    globalMessage = <p role="status" className={state.success ? "text-green-600" : "text-red-600"}>{state.message}</p>;
   }
 
   return (
@@ -167,12 +177,14 @@ export default function Form({
             </div>
             {messageError}
           </div>
+          <Turnstile key={widgetVersion} onVerified={setVerified} />
           {globalMessage}
           <button
             type="submit"
+            disabled={pending || !verified || !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
             className="font-mulish font-medium w-full rounded-full h-12 bg-primary-500 hover:bg-primary-600 cursor-pointer text-white mt-8"
           >
-            {contactDetails?.buttonText}
+            {pending ? "A enviar…" : contactDetails?.buttonText}
           </button>
         </div>
       </form>

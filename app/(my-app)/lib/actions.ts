@@ -35,7 +35,7 @@ export type State = {
   };
 };
 
-export async function sendEmail(preState: State, formData: FormData) {
+export async function sendEmail(preState: State, formData: FormData): Promise<State> {
   const validateFields = ContactFormSchema.safeParse({
     firstName: formData.get("name"),
     email: formData.get("email"),
@@ -59,9 +59,45 @@ export async function sendEmail(preState: State, formData: FormData) {
   // destructure the data to send the email
   const { firstName, email, message } = validateFields.data;
 
+  const inputs = { firstName, email, message };
+  const token = formData.get("cf-turnstile-response");
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  const allowedHosts = (process.env.TURNSTILE_ALLOWED_HOSTNAMES || "pedroamartins.pt,www.pedroamartins.pt")
+    .split(",").map((host) => host.trim()).filter(Boolean);
+  const verificationFailure = {
+    success: false,
+    message: "Não foi possível verificar a segurança. Tente novamente.",
+    inputs,
+  };
+  if (!secret || typeof token !== "string" || !token || token.length > 2048) {
+    console.warn("[contact-verification]", { reason: !secret ? "missing-secret" : "invalid-token-input" });
+    return verificationFailure;
+  }
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret, response: token }),
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      console.warn("[contact-verification]", { reason: "provider-http-error", status: response.status });
+      return verificationFailure;
+    }
+    const result = await response.json();
+    if (!result || result.success !== true || result.action !== "contact" || !allowedHosts.includes(result.hostname)) {
+      console.warn("[contact-verification]", { reason: !result || result.success !== true ? "token-rejected" : "context-mismatch" });
+      return verificationFailure;
+    }
+  } catch {
+    console.warn("[contact-verification]", { reason: "provider-request-failed" });
+    return verificationFailure;
+  }
+
   try {
     // 1. Send main notification email to you
-    await resend.emails.send({
+    const delivery = await resend.emails.send({
       from: `${firstName} via Pedro A. Martins Website <contacto@pedroamartins.pt>`,
       to: "pedroandre_martins@hotmail.com",
       replyTo: email,
@@ -71,6 +107,8 @@ export async function sendEmail(preState: State, formData: FormData) {
                 <p style="font-size: 16px;">${message}</p>
             `,
     });
+
+    if (delivery.error) return { success: false, message: "Erro ao enviar o email. Tente novamente.", inputs };
 
     // 2. Check date range and send auto-reply to user
     const now = new Date();
@@ -87,6 +125,6 @@ export async function sendEmail(preState: State, formData: FormData) {
 
     return { success: true, message: "Email enviado com sucesso!" };
   } catch {
-    return { success: false, message: "Erro ao enviar o email." };
+    return { success: false, message: "Erro ao enviar o email.", inputs };
   }
 }
